@@ -3,6 +3,7 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Character {
@@ -11,6 +12,7 @@ interface Character {
   emoji: string;
   heart: string;
   bgColor: string;
+  img: string;
 }
 
 interface FruitDef {
@@ -58,13 +60,13 @@ type Phase =
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const CHARACTERS: Character[] = [
-  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', bgColor: '#EFF6FF' },
-  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', bgColor: '#ECFDF5' },
-  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', bgColor: '#FFFBEB' },
-  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', bgColor: '#FDF2F8' },
-  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', bgColor: '#FCE4EC' },
-  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', bgColor: '#EEF2FF' },
-  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', bgColor: '#F0F9FF' },
+  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', bgColor: '#EFF6FF', img: '/characters/seungmin.png' },
+  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', bgColor: '#ECFDF5', img: '/characters/gunwoo.png' },
+  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', bgColor: '#FFFBEB', img: '/characters/kangwoo.png' },
+  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', bgColor: '#FDF2F8', img: '/characters/suhyun.png' },
+  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', bgColor: '#FCE4EC', img: '/characters/yihyun.png' },
+  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', bgColor: '#EEF2FF', img: '/characters/junyoung.png' },
+  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', bgColor: '#F0F9FF', img: '/characters/junwoo.png' },
 ];
 
 const FRUIT_DEFS: FruitDef[] = [
@@ -390,10 +392,21 @@ interface GameState {
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function TanghuluPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number>(0);
   const lastFrameTime = useRef<number>(0);
   const bubbleCooldown = useRef<number>(0);
+
+  useEffect(() => {
+    CHARACTERS.forEach(c => {
+      if (c.img && !charImagesRef.current[c.name]) {
+        const img = new Image();
+        img.src = c.img;
+        charImagesRef.current[c.name] = img;
+      }
+    });
+  }, []);
 
   const gs = useRef<GameState>({
     phase: 'select',
@@ -468,6 +481,15 @@ export default function TanghuluPage() {
     s.dragActive = false;
     goToPhase('pickFruits');
   }, [goToPhase]);
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      startGame(idx);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const finishFruits = useCallback(() => {
     if (gs.current.skewered.length === 0) return;
@@ -1718,12 +1740,23 @@ export default function TanghuluPage() {
         ctx.fillText('⭐'.repeat(item.stars), msCX, cy + cardH - 14);
         ctx.restore();
 
-        // Char emoji
-        ctx.save();
-        ctx.font = '14px serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(CHARACTERS[item.charIdx].emoji, cx + 4, cy + 16);
-        ctx.restore();
+        // Char portrait or emoji
+        const galCharImg = charImagesRef.current[CHARACTERS[item.charIdx].name];
+        if (galCharImg && galCharImg.complete && galCharImg.naturalWidth > 0) {
+          const galImgR = 9;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx + 4 + galImgR, cy + 12, galImgR, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(galCharImg, cx + 4, cy + 12 - galImgR, galImgR * 2, galImgR * 2);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.font = '14px serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(CHARACTERS[item.charIdx].emoji, cx + 4, cy + 16);
+          ctx.restore();
+        }
       });
     }
 
@@ -2329,8 +2362,17 @@ export default function TanghuluPage() {
                       boxShadow: '0 2px 8px rgba(255,20,147,0.4)',
                     }}>이현's 추천! ⭐</div>
                   )}
-                  <div style={{ fontSize: '38px', margin: '4px 0 2px', lineHeight: 1 }}>{char.emoji}</div>
-                  <div style={{ fontSize: '14px', fontWeight: '800', color: char.color }}>{char.name}</div>
+                  <div style={{ width: '52px', height: '52px', borderRadius: '50%', margin: '4px auto 2px', overflow: 'hidden', border: `2.5px solid ${char.color}`, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `radial-gradient(circle at 35% 35%, ${char.color}33, transparent)`, position: 'relative' }}>
+                    {char.img ? (
+                      <img src={char.img} alt={char.name} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).nextElementSibling && ((e.target as HTMLImageElement).nextElementSibling as HTMLElement).style.removeProperty('display'); }} />
+                    ) : null}
+                    <span style={{ fontSize: '32px', display: char.img ? 'none' : 'block', position: char.img ? 'absolute' : 'static' }}>{char.emoji}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                    <span style={{ fontSize: '14px', fontWeight: '800', color: char.color }}>{char.name}</span>
+                    {char.name === '수현' && <span style={{ fontSize: '8px', fontWeight: 700, background: '#EC4899', color: 'white', padding: '1px 5px', borderRadius: '7px' }}>중학생</span>}
+                    {char.name === '이현' && <span style={{ fontSize: '8px', fontWeight: 700, background: '#FF69B4', color: 'white', padding: '1px 5px', borderRadius: '7px' }}>초등학생</span>}
+                  </div>
                   <div style={{ fontSize: '18px', marginTop: '2px' }}>{char.heart}</div>
                 </div>
               );

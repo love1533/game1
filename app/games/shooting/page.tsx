@@ -3,6 +3,7 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -12,6 +13,7 @@ interface Character {
   emoji: string;
   heart: string;
   desc: string;
+  img: string;
 }
 
 interface Laser {
@@ -93,13 +95,13 @@ interface Star {
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
 const CHARACTERS: Character[] = [
-  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', desc: 'AI과학자' },
-  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', desc: '의사' },
-  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', desc: '요리사' },
-  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', desc: '13살' },
-  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', desc: '7살 공주' },
-  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', desc: '독서왕' },
-  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', desc: '파일럿' },
+  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', desc: 'AI과학자', img: '/characters/seungmin.png' },
+  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', desc: '의사', img: '/characters/gunwoo.png' },
+  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', desc: '요리사', img: '/characters/kangwoo.png' },
+  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', desc: '13살', img: '/characters/suhyun.png' },
+  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', desc: '7살 공주', img: '/characters/yihyun.png' },
+  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', desc: '독서왕', img: '/characters/junyoung.png' },
+  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', desc: '파일럿', img: '/characters/junwoo.png' },
 ];
 
 const ENEMY_EMOJIS_SMALL = ['👾', '🛸', '🤡', '👻', '🐙'];
@@ -239,13 +241,33 @@ class SoundManager {
 
 export default function ShootingGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
   const [selectedChar, setSelectedChar] = useState<number | null>(null);
   const [gameState, setGameState] = useState<'select' | 'playing' | 'over'>('select');
   const [finalScore, setFinalScore] = useState(0);
 
+  useEffect(() => {
+    CHARACTERS.forEach(c => {
+      if (c.img && !charImagesRef.current[c.name]) {
+        const img = new Image();
+        img.src = c.img;
+        charImagesRef.current[c.name] = img;
+      }
+    });
+  }, []);
+
   const startGame = useCallback((charIndex: number) => {
     setSelectedChar(charIndex);
     setGameState('playing');
+  }, []);
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      startGame(idx);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const restartGame = useCallback(() => {
@@ -565,13 +587,22 @@ export default function ShootingGame() {
 
       ctx.restore();
 
-      // Character emoji
+      // Character portrait or emoji
       ctx.save();
       if (inv && Math.floor(frame / 4) % 2 === 0) ctx.globalAlpha = 0.4;
-      ctx.font = `${SHIP_W * 0.3}px serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(char.emoji, x, y - SHIP_H * 0.1);
+      const charImg = charImagesRef.current[char.name];
+      if (charImg && charImg.complete && charImg.naturalWidth > 0) {
+        const imgSize = SHIP_W * 0.38;
+        ctx.beginPath();
+        ctx.arc(x, y - SHIP_H * 0.1, imgSize / 2, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(charImg, x - imgSize / 2, y - SHIP_H * 0.1 - imgSize / 2, imgSize, imgSize);
+      } else {
+        ctx.font = `${SHIP_W * 0.3}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(char.emoji, x, y - SHIP_H * 0.1);
+      }
       ctx.restore();
 
       // Shield bubble
@@ -1277,11 +1308,20 @@ export default function ShootingGame() {
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   fontSize: '24px', flexShrink: 0,
                   boxShadow: `0 0 14px ${c.color}66`,
+                  overflow: 'hidden',
+                  position: 'relative',
                 }}>
-                  {c.emoji}
+                  {c.img ? (
+                    <img src={c.img} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).nextElementSibling && ((e.target as HTMLImageElement).nextElementSibling as HTMLElement).style.removeProperty('display'); }} />
+                  ) : null}
+                  <span style={{ display: c.img ? 'none' : 'block', position: c.img ? 'absolute' : 'static' }}>{c.emoji}</span>
                 </div>
                 <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: '17px', fontWeight: 800, color: '#E0E8FF', lineHeight: 1.2 }}>{c.name}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '17px', fontWeight: 800, color: '#E0E8FF', lineHeight: 1.2 }}>{c.name}</span>
+                    {c.name === '수현' && <span style={{ fontSize: '9px', fontWeight: 700, background: '#EC4899', color: 'white', padding: '1px 6px', borderRadius: '8px' }}>중학생</span>}
+                    {c.name === '이현' && <span style={{ fontSize: '9px', fontWeight: 700, background: '#FF69B4', color: 'white', padding: '1px 6px', borderRadius: '8px' }}>초등학생</span>}
+                  </div>
                   <div style={{ fontSize: '12px', color: c.color, marginTop: '3px', fontWeight: 600 }}>{c.desc}</div>
                 </div>
                 <div style={{ marginLeft: 'auto', fontSize: '20px' }}>{c.heart}</div>

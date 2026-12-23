@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface Character {
@@ -9,6 +10,7 @@ interface Character {
   color: string;
   emoji: string;
   heart: string;
+  img: string;
 }
 
 interface Recipe {
@@ -56,13 +58,13 @@ type GamePhase = 'select' | 'playing' | 'reaction' | 'gameover';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const CHARACTERS: Character[] = [
-  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙' },
-  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚' },
-  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡' },
-  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗' },
-  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖' },
-  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜' },
-  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎' },
+  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', img: '/characters/seungmin.png' },
+  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', img: '/characters/gunwoo.png' },
+  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', img: '/characters/kangwoo.png' },
+  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', img: '/characters/suhyun.png' },
+  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', img: '/characters/yihyun.png' },
+  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', img: '/characters/junyoung.png' },
+  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', img: '/characters/junwoo.png' },
 ];
 
 const RECIPES: Recipe[] = [
@@ -154,6 +156,7 @@ function shuffle<T>(arr: T[]): T[] {
 export default function CookingPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
 
   // Phase & selection
   const [phase, setPhase] = useState<GamePhase>('select');
@@ -196,6 +199,15 @@ export default function CookingPage() {
   useEffect(() => { heartsRef.current = hearts; }, [hearts]);
   useEffect(() => { scoreRef.current = score; }, [score]);
   useEffect(() => { timeLeftRef.current = timeLeft; }, [timeLeft]);
+
+  // ─── Preload character images ──────────────────────────────────────────────
+  useEffect(() => {
+    CHARACTERS.forEach(c => {
+      const img = new Image();
+      img.src = c.img;
+      img.onload = () => { charImagesRef.current[c.name] = img; };
+    });
+  }, []);
 
   // ─── Audio ─────────────────────────────────────────────────────────────────
   const ensureAudio = useCallback(() => {
@@ -284,6 +296,15 @@ export default function CookingPage() {
     setPhase('playing');
     startTimer();
   }, [ensureAudio, startTimer]);
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      startGame(idx);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ─── Handle ingredient tap ─────────────────────────────────────────────────
   const handleIngredientTap = useCallback((btnIdx: number, W: number, H: number) => {
@@ -675,13 +696,53 @@ export default function CookingPage() {
         ctx.stroke();
 
         const emojiSize = Math.min(cw * 0.27, 50);
-        ctx.font = `${emojiSize}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(char.emoji, cx, cy - ch * 0.1);
+        const imgRadius = emojiSize * 0.5;
+        const imgCx = cx;
+        const imgCy = cy - ch * 0.1;
+        const charImg = charImagesRef.current[char.name];
+        if (charImg) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(imgCx, imgCy, imgRadius, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+          ctx.drawImage(charImg, imgCx - imgRadius, imgCy - imgRadius, imgRadius * 2, imgRadius * 2);
+          ctx.restore();
+          // Border around portrait
+          ctx.strokeStyle = char.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(imgCx, imgCy, imgRadius, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.font = `${emojiSize}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(char.emoji, cx, cy - ch * 0.1);
+        }
+
+        // Badge for 수현/이현
+        if (char.name === '수현' || char.name === '이현') {
+          const badgeText = char.name === '수현' ? '중학생' : '초등학생';
+          const badgeFont = Math.min(cw * 0.08, 10);
+          ctx.font = `bold ${badgeFont}px sans-serif`;
+          const badgeW = ctx.measureText(badgeText).width + 8;
+          const badgeH = badgeFont + 6;
+          const badgeX = imgCx + imgRadius * 0.4;
+          const badgeY = imgCy - imgRadius * 0.9;
+          ctx.fillStyle = char.color;
+          rr(badgeX, badgeY, badgeW, badgeH, badgeH / 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2);
+        }
 
         ctx.font = `bold ${Math.min(cw * 0.13, 19)}px sans-serif`;
         ctx.fillStyle = char.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillText(`${char.heart} ${char.name}`, cx, cy + ch * 0.3);
       });
 
@@ -823,14 +884,30 @@ export default function CookingPage() {
       ctx.restore();
 
       // Character reaction
-      const charEmoji = char.emoji;
       const charSize = Math.min(w * 0.13, 56);
       const charX = w * 0.2;
       const charY2 = bowlY + charBounceRef.current * -1;
-      ctx.font = `${charSize}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(charEmoji, charX, charY2);
+      const playCharImg = charImagesRef.current[char.name];
+      if (playCharImg) {
+        const playR = charSize * 0.5;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(charX, charY2, playR, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(playCharImg, charX - playR, charY2 - playR, playR * 2, playR * 2);
+        ctx.restore();
+        ctx.strokeStyle = char.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(charX, charY2, playR, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.font = `${charSize}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(char.emoji, charX, charY2);
+      }
 
       // Character name label
       ctx.font = `bold ${Math.min(w * 0.035, 15)}px sans-serif`;

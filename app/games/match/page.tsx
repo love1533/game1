@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Card {
@@ -31,13 +32,13 @@ interface ConfettiParticle {
 
 // ─── Characters ───────────────────────────────────────────────────────────────
 const CHARACTERS = [
-  { name: '승민', color: '#3B82F6', emoji: '🤖' },
-  { name: '건우', color: '#10B981', emoji: '🩺' },
-  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳' },
-  { name: '수현', color: '#EC4899', emoji: '💃' },
-  { name: '이현', color: '#FF69B4', emoji: '👸' },
-  { name: '준영', color: '#6366F1', emoji: '📚' },
-  { name: '준우', color: '#0EA5E9', emoji: '✈️' },
+  { name: '승민', color: '#3B82F6', emoji: '🤖', img: '/characters/seungmin.png' },
+  { name: '건우', color: '#10B981', emoji: '🩺', img: '/characters/gunwoo.png' },
+  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', img: '/characters/kangwoo.png' },
+  { name: '수현', color: '#EC4899', emoji: '💃', img: '/characters/suhyun.png' },
+  { name: '이현', color: '#FF69B4', emoji: '👸', img: '/characters/yihyun.png' },
+  { name: '준영', color: '#6366F1', emoji: '📚', img: '/characters/junyoung.png' },
+  { name: '준우', color: '#0EA5E9', emoji: '✈️', img: '/characters/junwoo.png' },
 ];
 
 const CARD_EMOJIS = ['🐰', '🐱', '🐻', '🦊', '🐼', '🐶'];
@@ -118,13 +119,13 @@ function shuffle<T>(arr: T[]): T[] {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 const PLAYABLE_CHARS = [
-  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙' },
-  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚' },
-  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡' },
-  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗' },
-  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖' },
-  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜' },
-  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎' },
+  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', img: '/characters/seungmin.png' },
+  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', img: '/characters/gunwoo.png' },
+  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', img: '/characters/kangwoo.png' },
+  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', img: '/characters/suhyun.png' },
+  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', img: '/characters/yihyun.png' },
+  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', img: '/characters/junyoung.png' },
+  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', img: '/characters/junwoo.png' },
 ];
 
 export default function MatchGame() {
@@ -134,6 +135,27 @@ export default function MatchGame() {
   const soundRef = useRef<SoundManager | null>(null);
   const rafRef = useRef<number>(0);
   const selectedCharRef = useRef(-1);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
+
+  // Preload character images
+  useEffect(() => {
+    PLAYABLE_CHARS.forEach(c => {
+      const img = new Image();
+      img.src = c.img;
+      img.onload = () => { charImagesRef.current[c.name] = img; };
+    });
+  }, []);
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      setSelectedCharIdx(idx);
+      selectedCharRef.current = idx;
+      setScreen('game');
+    }
+  }, []);
+
   const stateRef = useRef({
     cards: [] as Card[],
     flippedIds: [] as number[],
@@ -498,10 +520,27 @@ export default function MatchGame() {
         ctx.lineWidth = 3;
         ctx.stroke();
 
-        // Character emoji
-        ctx.font = '70px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(ch.emoji, W / 2, boxY + 65);
+        // Character portrait or emoji fallback
+        const winCharImg = charImagesRef.current[ch.name];
+        if (winCharImg) {
+          const winR = 35;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(W / 2, boxY + 55, winR, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+          ctx.drawImage(winCharImg, W / 2 - winR, boxY + 55 - winR, winR * 2, winR * 2);
+          ctx.restore();
+          ctx.strokeStyle = ch.color;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(W / 2, boxY + 55, winR, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.font = '70px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(ch.emoji, W / 2, boxY + 65);
+        }
 
         // Congratulations
         ctx.font = 'bold 24px sans-serif';
@@ -687,9 +726,24 @@ export default function MatchGame() {
                 border: selectedCharIdx === i ? `3px solid ${c.color}` : '3px solid transparent',
                 borderRadius: 16, padding: '14px 4px', cursor: 'pointer',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                transition: 'all 0.15s',
+                transition: 'all 0.15s', position: 'relative',
               }}>
-              <span style={{ fontSize: 32 }}>{c.emoji}</span>
+              <span style={{ position: 'relative', display: 'inline-block' }}>
+                <img
+                  src={c.img}
+                  alt={c.name}
+                  style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', border: `2px solid ${c.color}` }}
+                  onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling && ((e.currentTarget.nextElementSibling as HTMLElement).style.display = 'inline'); }}
+                />
+                <span style={{ fontSize: 32, display: 'none' }}>{c.emoji}</span>
+                {(c.name === '수현' || c.name === '이현') && (
+                  <span style={{
+                    position: 'absolute', top: -6, right: -10,
+                    background: c.color, color: '#fff', fontSize: 8, fontWeight: 'bold',
+                    borderRadius: 6, padding: '1px 4px', whiteSpace: 'nowrap',
+                  }}>{c.name === '수현' ? '중학생' : '초등학생'}</span>
+                )}
+              </span>
               <span style={{ fontSize: 12, fontWeight: 'bold', color: c.color }}>{c.name}</span>
             </button>
           ))}

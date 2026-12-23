@@ -2,6 +2,9 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { saveScore } from '@/lib/ranking';
+import { askClaude } from '@/lib/claudeClient';
+import { getPreset } from '@/lib/playerProfile';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ───────────────────────────────────────────────────────────
 interface Character {
@@ -9,6 +12,7 @@ interface Character {
   emoji: string;
   color: string;
   heart: string;
+  img: string;
 }
 
 interface Question {
@@ -37,17 +41,17 @@ interface FloatingText {
   size: number;
 }
 
-type GamePhase = 'select' | 'playing' | 'result';
+type GamePhase = 'select' | 'loading' | 'playing' | 'result';
 
 // ─── Data ────────────────────────────────────────────────────────────
 const CHARACTERS: Character[] = [
-  { name: '승민', emoji: '🤖', color: '#3B82F6', heart: '💙' },
-  { name: '건우', emoji: '🩺', color: '#10B981', heart: '💚' },
-  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B', heart: '🧡' },
-  { name: '수현', emoji: '💃', color: '#EC4899', heart: '💗' },
-  { name: '이현', emoji: '👸', color: '#FF69B4', heart: '💖' },
-  { name: '준영', emoji: '📚', color: '#6366F1', heart: '💜' },
-  { name: '준우', emoji: '✈️', color: '#0EA5E9', heart: '💎' },
+  { name: '승민', emoji: '🤖', color: '#3B82F6', heart: '💙', img: '/characters/seungmin.png' },
+  { name: '건우', emoji: '🩺', color: '#10B981', heart: '💚', img: '/characters/gunwoo.png' },
+  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B', heart: '🧡', img: '/characters/kangwoo.png' },
+  { name: '수현', emoji: '💃', color: '#EC4899', heart: '💗', img: '/characters/suhyun.png' },
+  { name: '이현', emoji: '👸', color: '#FF69B4', heart: '💖', img: '/characters/yihyun.png' },
+  { name: '준영', emoji: '📚', color: '#6366F1', heart: '💜', img: '/characters/junyoung.png' },
+  { name: '준우', emoji: '✈️', color: '#0EA5E9', heart: '💎', img: '/characters/junwoo.png' },
 ];
 
 const QUESTIONS: Question[] = [
@@ -76,6 +80,42 @@ const QUESTIONS: Question[] = [
   { text: '공룡은 지금도 살아있다', answer: false, explanation: '공룡은 약 6500만 년 전에 멸종했어요!' },
   { text: '1 킬로미터는 1000 미터이다', answer: true, explanation: '맞아요! 킬로(kilo)는 1000이라는 뜻!' },
   { text: '태양계에서 가장 큰 행성은 목성이다', answer: true, explanation: '목성(Jupiter)은 태양계에서 가장 커요!' },
+  // Science: space
+  { text: '화성은 빨간색이라서 붉은 행성이라고 부른다', answer: true, explanation: '화성 표면의 산화철(녹) 때문에 붉게 보여요!' },
+  { text: '지구에서 가장 가까운 별은 달이다', answer: false, explanation: '달은 별이 아니라 위성이에요! 가장 가까운 별은 태양!' },
+  { text: '우주에는 소리가 전달되지 않는다', answer: true, explanation: '우주는 진공이라 소리가 전달될 수 없어요!' },
+  // Science: animals
+  { text: '상어는 뼈가 없다', answer: true, explanation: '상어는 뼈 대신 연골로 되어 있어요!' },
+  { text: '개미는 자기 몸무게의 50배를 들 수 있다', answer: true, explanation: '개미는 작지만 아주 힘이 세요!' },
+  { text: '고래는 물고기이다', answer: false, explanation: '고래는 포유류예요! 새끼에게 젖을 먹여요!' },
+  { text: '뱀은 귀가 없다', answer: true, explanation: '뱀은 외이가 없고 턱뼈로 진동을 느껴요!' },
+  // Science: weather & human body
+  { text: '번개가 천둥보다 먼저 보인다', answer: true, explanation: '빛이 소리보다 빠르기 때문이에요!' },
+  { text: '사람의 뼈는 약 206개이다', answer: true, explanation: '어른의 뼈는 약 206개예요!' },
+  { text: '혈액형은 A, B, C, D 4가지이다', answer: false, explanation: '혈액형은 A, B, AB, O 4가지예요!' },
+  { text: '사람의 심장은 왼쪽에 있다', answer: false, explanation: '심장은 가슴 가운데에서 약간 왼쪽에 있어요! 완전 왼쪽은 아니에요~' },
+  // Korean history
+  { text: '이순신 장군은 거북선을 만들었다', answer: true, explanation: '이순신 장군이 거북선으로 왜군을 물리쳤어요!' },
+  { text: '고려시대에 금속활자가 발명되었다', answer: true, explanation: '고려의 직지심체요절은 세계 최초 금속활자 인쇄물!' },
+  { text: '조선의 첫 번째 왕은 세종대왕이다', answer: false, explanation: '조선의 첫 왕은 태조 이성계예요! 세종대왕은 4대 왕!' },
+  { text: '광개토대왕은 고구려의 왕이다', answer: true, explanation: '광개토대왕은 고구려의 영토를 크게 넓힌 왕이에요!' },
+  // Geography
+  { text: '세계에서 가장 큰 대륙은 아시아이다', answer: true, explanation: '아시아가 가장 크고, 그 다음이 아프리카!' },
+  { text: '지구에는 대양이 5개 있다', answer: true, explanation: '태평양, 대서양, 인도양, 남극해, 북극해!' },
+  { text: '제주도는 한국에서 가장 큰 섬이다', answer: true, explanation: '제주도는 대한민국에서 가장 큰 섬이에요!' },
+  { text: '아프리카에 나라는 10개뿐이다', answer: false, explanation: '아프리카에는 54개 나라가 있어요!' },
+  // Math facts
+  { text: '원에는 꼭짓점이 없다', answer: true, explanation: '원은 둥글어서 꼭짓점이 하나도 없어요!' },
+  { text: '직각은 90도이다', answer: true, explanation: '직각은 정확히 90도예요!' },
+  { text: '1미터는 10센티미터이다', answer: false, explanation: '1미터는 100센티미터예요!' },
+  { text: '정사각형의 네 변의 길이는 모두 같다', answer: true, explanation: '정사각형은 네 변이 모두 같아요!' },
+  // General knowledge
+  { text: '전화기를 발명한 사람은 에디슨이다', answer: false, explanation: '전화기를 발명한 사람은 알렉산더 그레이엄 벨이에요!' },
+  { text: '올림픽은 4년마다 열린다', answer: true, explanation: '하계/동계 올림픽 각각 4년마다 열려요!' },
+  { text: '축구공은 둥글다', answer: true, explanation: '맞아요! 축구공은 구 모양이에요!' },
+  { text: '피아노의 건반은 흰색과 검은색이다', answer: true, explanation: '피아노는 흰 건반과 검은 건반으로 되어 있어요!' },
+  { text: '비타민 C가 많은 과일은 레몬이다', answer: true, explanation: '레몬, 오렌지 같은 감귤류에 비타민 C가 많아요!' },
+  { text: '만리장성은 일본에 있다', answer: false, explanation: '만리장성은 중국에 있는 세계문화유산이에요!' },
 ];
 
 const STREAK_MESSAGES: Record<number, string> = {
@@ -89,7 +129,7 @@ const CORRECT_MESSAGES = ['정답! 🎉', '맞아요! 👏', '천재! 🌟', '�
 const WRONG_MESSAGES = ['아쉽다~ 😢', '다음엔 맞히자! 💪', '괜찮아! 😊', '힘내! 🍀'];
 
 const TIMER_SECONDS = 20;
-const TOTAL_QUESTIONS = 10;
+const TOTAL_QUESTIONS = 20;
 
 // ─── Audio ───────────────────────────────────────────────────────────
 function createAudioContext(): AudioContext | null {
@@ -162,6 +202,7 @@ function playTickSound(ctx: AudioContext) {
 export default function QuizBattlePage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
 
   // Game state
   const [phase, setPhase] = useState<GamePhase>('select');
@@ -186,10 +227,30 @@ export default function QuizBattlePage() {
   const shakeRef = useRef(0);
   const hoverCharRef = useRef(-1);
 
+  // Preload character images
+  useEffect(() => {
+    CHARACTERS.forEach(c => {
+      if (c.img && !charImagesRef.current[c.name]) {
+        const img = new Image();
+        img.src = c.img;
+        charImagesRef.current[c.name] = img;
+      }
+    });
+  }, []);
+
   // Shuffle and pick questions
-  const initQuestions = useCallback(() => {
+  const initQuestions = useCallback((aiQuestions?: Question[]) => {
     const shuffled = [...QUESTIONS].sort(() => Math.random() - 0.5);
-    setQuestions(shuffled.slice(0, TOTAL_QUESTIONS));
+    if (aiQuestions && aiQuestions.length > 0) {
+      // 15 static (shuffled) + up to 5 AI-generated = 20 total
+      const staticPart = shuffled.slice(0, 15);
+      const aiPart = aiQuestions.slice(0, 5);
+      const merged = [...staticPart, ...aiPart].sort(() => Math.random() - 0.5);
+      setQuestions(merged.slice(0, TOTAL_QUESTIONS));
+    } else {
+      // Fallback: all static questions
+      setQuestions(shuffled.slice(0, TOTAL_QUESTIONS));
+    }
   }, []);
 
   // Ensure audio context
@@ -316,11 +377,57 @@ export default function QuizBattlePage() {
     }
   }, [currentQ, questions.length, startTimer, selectedChar, score]);
 
+  // Generate AI questions
+  const generateAiQuestions = useCallback(async (characterName: string): Promise<Question[]> => {
+    try {
+      const playerAge = getPreset(characterName);
+      // Pick random topics each time for diversity
+      const middleTopics = ['우주와 천문학', '한국 역사의 주요 사건', '세계 지리와 문화', '생물과 생태계', '물리와 화학 기초', '유명한 발명과 발명가', '스포츠와 올림픽', '음악과 미술'];
+      const elemTopics = ['동물의 특징', '우리 몸과 건강', '계절과 날씨', '한국의 문화와 전통', '세계 여러 나라', '수학 도형과 측정', '식물과 자연', '유명한 위인'];
+      const topics = playerAge === 'middle' ? middleTopics : elemTopics;
+      const shuffledTopics = topics.sort(() => Math.random() - 0.5).slice(0, 3);
+      const topicStr = shuffledTopics.join(', ');
+
+      const prompt = playerAge === 'middle'
+        ? `중학교 1학년 수준의 OX 퀴즈 5개를 JSON 배열로 만들어줘. 형식: [{"text":"...","answer":true,"explanation":"..."}]. 이번 주제: ${topicStr}. O와 X 답이 골고루 섞이게 해줘. JSON만 출력해.`
+        : `초등학교 3-4학년 수준의 OX 퀴즈 5개를 JSON 배열로 만들어줘. 형식: [{"text":"지구는 태양 주위를 돈다","answer":true,"explanation":"지구는 태양 주위를 1년에 한 바퀴 돕니다"}]. 이번 주제: ${topicStr}. O와 X 답이 골고루 섞이게 해줘. JSON만 출력해.`;
+
+      // Race against a 5-second timeout
+      const response = await Promise.race([
+        askClaude(prompt, playerAge),
+        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+      ]);
+
+      if (!response) return [];
+
+      // Extract JSON array from response (handle markdown code blocks)
+      let jsonStr = response.trim();
+      const jsonMatch = jsonStr.match(/\[[\s\S]*\]/);
+      if (!jsonMatch) return [];
+      jsonStr = jsonMatch[0];
+
+      const parsed = JSON.parse(jsonStr);
+      if (!Array.isArray(parsed)) return [];
+
+      // Validate each question
+      return parsed.filter(
+        (q: unknown): q is Question =>
+          typeof q === 'object' && q !== null &&
+          typeof (q as Question).text === 'string' &&
+          typeof (q as Question).answer === 'boolean' &&
+          typeof (q as Question).explanation === 'string',
+      );
+    } catch (err) {
+      console.warn('AI question generation failed, using static questions:', err);
+      return [];
+    }
+  }, []);
+
   // Start game
   const startGame = useCallback((charIndex: number) => {
     ensureAudio();
     setSelectedChar(charIndex);
-    setPhase('playing');
+    setPhase('loading');
     setCurrentQ(0);
     setScore(0);
     setStreak(0);
@@ -329,9 +436,23 @@ export default function QuizBattlePage() {
     setLastCorrect(null);
     setShowExplanation(false);
     setFeedbackText('');
-    initQuestions();
-    startTimer();
-  }, [ensureAudio, initQuestions, startTimer]);
+
+    const characterName = CHARACTERS[charIndex].name;
+    generateAiQuestions(characterName).then((aiQuestions) => {
+      initQuestions(aiQuestions);
+      setPhase('playing');
+      startTimer();
+    });
+  }, [ensureAudio, initQuestions, startTimer, generateAiQuestions]);
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      startGame(idx);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Get grade
   const getGrade = useCallback(() => {
@@ -393,6 +514,12 @@ export default function QuizBattlePage() {
         // Back button
         if (x <= 100 && y <= 60) {
           window.location.href = '/';
+          return;
+        }
+      } else if (phase === 'loading') {
+        // Back button during loading
+        if (x <= 100 && y <= 60) {
+          setPhase('select');
           return;
         }
       } else if (phase === 'playing') {
@@ -602,18 +729,93 @@ export default function QuizBattlePage() {
         ctx2d.stroke();
         ctx2d.restore();
 
-        // Emoji
-        const emojiSize = Math.min(w * 0.25, 48);
-        ctx2d.font = `${emojiSize}px sans-serif`;
-        ctx2d.textAlign = 'center';
-        ctx2d.textBaseline = 'middle';
-        ctx2d.fillText(char.emoji, cx, cy - h * 0.1);
+        // Character portrait or emoji fallback
+        const charImg = charImagesRef.current[char.name];
+        const portraitR = Math.min(w * 0.2, 32);
+        if (charImg && charImg.complete && charImg.naturalWidth > 0) {
+          ctx2d.save();
+          ctx2d.beginPath();
+          ctx2d.arc(cx, cy - h * 0.1, portraitR, 0, Math.PI * 2);
+          ctx2d.clip();
+          ctx2d.drawImage(charImg, cx - portraitR, cy - h * 0.1 - portraitR, portraitR * 2, portraitR * 2);
+          ctx2d.restore();
+          ctx2d.beginPath();
+          ctx2d.arc(cx, cy - h * 0.1, portraitR, 0, Math.PI * 2);
+          ctx2d.strokeStyle = char.color + '80';
+          ctx2d.lineWidth = 2;
+          ctx2d.stroke();
+        } else {
+          const emojiSize = Math.min(w * 0.25, 48);
+          ctx2d.font = `${emojiSize}px sans-serif`;
+          ctx2d.textAlign = 'center';
+          ctx2d.textBaseline = 'middle';
+          ctx2d.fillText(char.emoji, cx, cy - h * 0.1);
+        }
 
         // Name
         ctx2d.font = `bold ${Math.min(w * 0.12, 18)}px sans-serif`;
         ctx2d.fillStyle = char.color;
+        ctx2d.textAlign = 'center';
+        ctx2d.textBaseline = 'middle';
         ctx2d.fillText(`${char.heart} ${char.name}`, cx, cy + h * 0.3);
+        ctx2d.textBaseline = 'alphabetic';
+
+        // Badge for 수현 and 이현
+        if (char.name === '수현') {
+          ctx2d.font = `${Math.min(w * 0.08, 11)}px sans-serif`;
+          ctx2d.fillStyle = '#94A3B8';
+          ctx2d.fillText('중학생', cx, cy + h * 0.3 + Math.min(w * 0.1, 14));
+        } else if (char.name === '이현') {
+          ctx2d.font = `${Math.min(w * 0.08, 11)}px sans-serif`;
+          ctx2d.fillStyle = '#94A3B8';
+          ctx2d.fillText('초등학생', cx, cy + h * 0.3 + Math.min(w * 0.1, 14));
+        }
       });
+
+      drawBackButton();
+    };
+
+    // ─── Loading screen ───
+    const drawLoadingScreen = () => {
+      const w = W();
+      const h = H();
+
+      // Background gradient (same as select screen)
+      const grad = ctx2d.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#FFE8F5');
+      grad.addColorStop(0.5, '#E8F0FF');
+      grad.addColorStop(1, '#FFF0E8');
+      ctx2d.fillStyle = grad;
+      ctx2d.fillRect(0, 0, w, h);
+
+      // Rotating emoji animation
+      const emojis = ['📚', '🧠', '💡', '✨', '🎯'];
+      const emojiIndex = Math.floor(frameTime * 2) % emojis.length;
+      const bounce = Math.sin(frameTime * 4) * 10;
+
+      ctx2d.font = `${Math.min(w * 0.2, 80)}px sans-serif`;
+      ctx2d.textAlign = 'center';
+      ctx2d.textBaseline = 'middle';
+      ctx2d.fillText(emojis[emojiIndex], w / 2, h * 0.35 + bounce);
+
+      // Loading text
+      ctx2d.font = `bold ${Math.min(w * 0.06, 28)}px sans-serif`;
+      ctx2d.fillStyle = '#E91E8C';
+      ctx2d.fillText('AI 선생님이 문제를 만드는 중...', w / 2, h * 0.52);
+
+      // Animated dots
+      const dotCount = (Math.floor(frameTime * 3) % 3) + 1;
+      ctx2d.font = `bold ${Math.min(w * 0.05, 24)}px sans-serif`;
+      ctx2d.fillStyle = '#9B59B6';
+      ctx2d.fillText('.'.repeat(dotCount), w / 2, h * 0.58);
+
+      // Character info
+      if (selectedChar >= 0) {
+        const char = CHARACTERS[selectedChar];
+        ctx2d.font = `${Math.min(w * 0.045, 20)}px sans-serif`;
+        ctx2d.fillStyle = char.color;
+        ctx2d.fillText(`${char.heart} ${char.name} 준비 중!`, w / 2, h * 0.66);
+      }
 
       drawBackButton();
     };
@@ -685,10 +887,26 @@ export default function QuizBattlePage() {
       // Character
       const charY = h * 0.22;
       const bounce = charBounceRef.current;
-      const charEmoji = answered
-        ? (lastCorrect ? '🎉' : '😢')
-        : char.emoji;
-      drawCharacter(charEmoji, w / 2, charY, Math.min(w * 0.15, 64), bounce);
+      const playCharImg = charImagesRef.current[char.name];
+      if (!answered && playCharImg && playCharImg.complete && playCharImg.naturalWidth > 0) {
+        const playR = Math.min(w * 0.06, 28);
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.arc(w / 2, charY - bounce, playR, 0, Math.PI * 2);
+        ctx2d.clip();
+        ctx2d.drawImage(playCharImg, w / 2 - playR, charY - bounce - playR, playR * 2, playR * 2);
+        ctx2d.restore();
+        ctx2d.beginPath();
+        ctx2d.arc(w / 2, charY - bounce, playR, 0, Math.PI * 2);
+        ctx2d.strokeStyle = char.color + '60';
+        ctx2d.lineWidth = 2;
+        ctx2d.stroke();
+      } else {
+        const charEmoji = answered
+          ? (lastCorrect ? '🎉' : '😢')
+          : char.emoji;
+        drawCharacter(charEmoji, w / 2, charY, Math.min(w * 0.15, 64), bounce);
+      }
 
       // Question box
       const qBoxY = h * 0.30;
@@ -871,7 +1089,23 @@ export default function QuizBattlePage() {
       ctx2d.fillText('퀴즈 결과! 🏆', w / 2, h * 0.08);
 
       // Character - bigger on result screen
-      drawCharacter(char.emoji, w / 2, h * 0.17, Math.min(w * 0.22, 88), charBounceRef.current);
+      const resCharImg = charImagesRef.current[char.name];
+      const resPortR = Math.min(w * 0.1, 44);
+      if (resCharImg && resCharImg.complete && resCharImg.naturalWidth > 0) {
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.arc(w / 2, h * 0.17, resPortR, 0, Math.PI * 2);
+        ctx2d.clip();
+        ctx2d.drawImage(resCharImg, w / 2 - resPortR, h * 0.17 - resPortR, resPortR * 2, resPortR * 2);
+        ctx2d.restore();
+        ctx2d.beginPath();
+        ctx2d.arc(w / 2, h * 0.17, resPortR, 0, Math.PI * 2);
+        ctx2d.strokeStyle = char.color;
+        ctx2d.lineWidth = 3;
+        ctx2d.stroke();
+      } else {
+        drawCharacter(char.emoji, w / 2, h * 0.17, Math.min(w * 0.22, 88), charBounceRef.current);
+      }
 
       // Grade circle
       const gradeY = h * 0.32;
@@ -944,6 +1178,8 @@ export default function QuizBattlePage() {
 
       if (phase === 'select') {
         drawSelectScreen();
+      } else if (phase === 'loading') {
+        drawLoadingScreen();
       } else if (phase === 'playing') {
         drawPlayingScreen();
       } else if (phase === 'result') {

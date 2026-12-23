@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -201,13 +202,13 @@ function playSound(type: 'correct' | 'wrong' | 'tick') {
 }
 
 const CHARACTERS = [
-  { name: '승민', emoji: '🤖', color: '#3B82F6' },
-  { name: '건우', emoji: '🩺', color: '#10B981' },
-  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B' },
-  { name: '수현', emoji: '💃', color: '#EC4899' },
-  { name: '이현', emoji: '👸', color: '#FF69B4' },
-  { name: '준영', emoji: '📚', color: '#6366F1' },
-  { name: '준우', emoji: '✈️', color: '#0EA5E9' },
+  { name: '승민', emoji: '🤖', color: '#3B82F6', img: '/characters/seungmin.png' },
+  { name: '건우', emoji: '🩺', color: '#10B981', img: '/characters/gunwoo.png' },
+  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B', img: '/characters/kangwoo.png' },
+  { name: '수현', emoji: '💃', color: '#EC4899', img: '/characters/suhyun.png' },
+  { name: '이현', emoji: '👸', color: '#FF69B4', img: '/characters/yihyun.png' },
+  { name: '준영', emoji: '📚', color: '#6366F1', img: '/characters/junyoung.png' },
+  { name: '준우', emoji: '✈️', color: '#0EA5E9', img: '/characters/junwoo.png' },
 ];
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -370,6 +371,16 @@ export default function MemePage() {
     setScreen('playing');
   }, [setupRound]);
 
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      setSelectedChar(idx);
+      startGame();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const timerPct = (timeLeft / 15) * 100;
 
   // ─── Home Screen ─────────────────────────────────────────────────────────────
@@ -419,12 +430,25 @@ export default function MemePage() {
                       opacity: selectedChar === -1 || selectedChar === i ? 1 : 0.4,
                       transform: selectedChar === i ? 'scale(1.15)' : 'scale(1)',
                     }}>
-                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-lg border-2"
+                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-lg border-2 relative overflow-hidden"
                       style={{
                         borderColor: selectedChar === i ? c.color : '#E5E7EB',
                         backgroundColor: selectedChar === i ? c.color + '20' : '#F9FAFB',
                       }}>
-                      {c.emoji}
+                      <img
+                        src={c.img}
+                        alt={c.name}
+                        style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }}
+                        onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling && ((e.currentTarget.nextElementSibling as HTMLElement).style.display = 'inline'); }}
+                      />
+                      <span style={{ display: 'none' }}>{c.emoji}</span>
+                      {(c.name === '수현' || c.name === '이현') && (
+                        <span style={{
+                          position: 'absolute', top: -2, right: -4,
+                          background: c.color, color: '#fff', fontSize: 7, fontWeight: 'bold',
+                          borderRadius: 4, padding: '0px 3px', whiteSpace: 'nowrap', lineHeight: '12px',
+                        }}>{c.name === '수현' ? '중학생' : '초등학생'}</span>
+                      )}
                     </div>
                     <span className="text-[9px] font-bold" style={{ color: selectedChar === i ? c.color : '#9CA3AF' }}>{c.name}</span>
                   </button>

@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -10,6 +11,7 @@ interface Character {
   emoji: string;
   color: string;
   heart: string;
+  img: string;
 }
 
 interface Block {
@@ -47,13 +49,13 @@ interface FloatingText {
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const CHARACTERS: Character[] = [
-  { name: '승민', emoji: '🤖', color: '#3B82F6', heart: '💙' },
-  { name: '건우', emoji: '🩺', color: '#10B981', heart: '💚' },
-  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B', heart: '🧡' },
-  { name: '수현', emoji: '💃', color: '#EC4899', heart: '💗' },
-  { name: '이현', emoji: '👸', color: '#FF69B4', heart: '💖' },
-  { name: '준영', emoji: '📚', color: '#6366F1', heart: '💜' },
-  { name: '준우', emoji: '✈️', color: '#0EA5E9', heart: '💎' },
+  { name: '승민', emoji: '🤖', color: '#3B82F6', heart: '💙', img: '/characters/seungmin.png' },
+  { name: '건우', emoji: '🩺', color: '#10B981', heart: '💚', img: '/characters/gunwoo.png' },
+  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B', heart: '🧡', img: '/characters/kangwoo.png' },
+  { name: '수현', emoji: '💃', color: '#EC4899', heart: '💗', img: '/characters/suhyun.png' },
+  { name: '이현', emoji: '👸', color: '#FF69B4', heart: '💖', img: '/characters/yihyun.png' },
+  { name: '준영', emoji: '📚', color: '#6366F1', heart: '💜', img: '/characters/junyoung.png' },
+  { name: '준우', emoji: '✈️', color: '#0EA5E9', heart: '💎', img: '/characters/junwoo.png' },
 ];
 
 const BLOCK_HEIGHT = 18;         // world units per block layer
@@ -191,6 +193,17 @@ export default function TowerGame() {
   const [finalScore, setFinalScore] = useState(0);
   const [finalPerfects, setFinalPerfects] = useState(0);
   const [highScore, setHighScore] = useState(0);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
+
+  useEffect(() => {
+    CHARACTERS.forEach(c => {
+      if (c.img && !charImagesRef.current[c.name]) {
+        const img = new Image();
+        img.src = c.img;
+        charImagesRef.current[c.name] = img;
+      }
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -202,6 +215,15 @@ export default function TowerGame() {
   const startGame = useCallback((charIndex: number) => {
     setSelectedChar(charIndex);
     setGameState('playing');
+  }, []);
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      startGame(idx);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ─── Game Loop ────────────────────────────────────────────────────────────
@@ -861,13 +883,29 @@ export default function TowerGame() {
       ctx.roundRect(canvas.width - 100, 12, 88, 44, 14);
       ctx.stroke();
 
-      ctx.font = '18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(char.emoji, canvas.width - 80, 34);
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillStyle = char.color;
-      ctx.fillText(char.name, canvas.width - 55, 34);
+      const hudImg = charImagesRef.current[char.name];
+      if (hudImg && hudImg.complete) {
+        ctx.save();
+        ctx.beginPath();
+        const hudR = 13;
+        ctx.arc(canvas.width - 76, 34, hudR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(hudImg, canvas.width - 76 - hudR, 34 - hudR, hudR * 2, hudR * 2);
+        ctx.restore();
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillStyle = char.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(char.name, canvas.width - 50, 34);
+      } else {
+        ctx.font = '18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(char.emoji, canvas.width - 80, 34);
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillStyle = char.color;
+        ctx.fillText(char.name, canvas.width - 55, 34);
+      }
 
       // Tap hint (fade out after first few blocks)
       if (score < 3) {
@@ -1020,9 +1058,27 @@ export default function TowerGame() {
                 (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
               }}
             >
-              <span style={{ fontSize: 44 }}>{c.emoji}</span>
+              <div style={{
+                width: 64, height: 64, borderRadius: '50%', overflow: 'hidden',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                background: `${c.color}22`, position: 'relative',
+              }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={c.img}
+                  alt={c.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    if (e.currentTarget.nextSibling) (e.currentTarget.nextSibling as HTMLElement).style.display = 'block';
+                  }}
+                />
+                <span style={{ fontSize: 44, display: 'none', position: 'absolute' }}>{c.emoji}</span>
+              </div>
               <span style={{ fontSize: 17, fontWeight: 'bold', color: c.color }}>
                 {c.heart} {c.name}
+                {(c.name === '수현') && <span style={{ fontSize: 11, fontWeight: 600, background: '#EC489922', color: '#EC4899', borderRadius: 8, padding: '1px 6px', marginLeft: 4 }}>중학생</span>}
+                {(c.name === '이현') && <span style={{ fontSize: 11, fontWeight: 600, background: '#FF69B422', color: '#FF69B4', borderRadius: 8, padding: '1px 6px', marginLeft: 4 }}>초등학생</span>}
               </span>
             </button>
           ))}

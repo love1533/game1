@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { saveScore } from '@/lib/ranking';
+import { askClaude } from '@/lib/claudeClient';
+import { getPreset } from '@/lib/playerProfile';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 import { hanjaData, wordData, LEVELS, type HanjaChar, type HanjaWord } from './data';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -9,6 +12,7 @@ interface Character {
   name: string;
   emoji: string;
   color: string;
+  img: string;
 }
 
 type GamePhase = 'select' | 'mode' | 'level' | 'playing' | 'result';
@@ -34,13 +38,13 @@ interface WrongNote {
 
 // ─── Constants ──────────────────────────────────────────────────────
 const characters: Character[] = [
-  { name: '승민', emoji: '🤖', color: '#3B82F6' },
-  { name: '건우', emoji: '🩺', color: '#10B981' },
-  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B' },
-  { name: '수현', emoji: '💃', color: '#EC4899' },
-  { name: '이현', emoji: '👸', color: '#FF69B4' },
-  { name: '준영', emoji: '📚', color: '#6366F1' },
-  { name: '준우', emoji: '✈️', color: '#0EA5E9' },
+  { name: '승민', emoji: '🤖', color: '#3B82F6', img: '/characters/seungmin.png' },
+  { name: '건우', emoji: '🩺', color: '#10B981', img: '/characters/gunwoo.png' },
+  { name: '강우', emoji: '👨‍🍳', color: '#F59E0B', img: '/characters/kangwoo.png' },
+  { name: '수현', emoji: '💃', color: '#EC4899', img: '/characters/suhyun.png' },
+  { name: '이현', emoji: '👸', color: '#FF69B4', img: '/characters/yihyun.png' },
+  { name: '준영', emoji: '📚', color: '#6366F1', img: '/characters/junyoung.png' },
+  { name: '준우', emoji: '✈️', color: '#0EA5E9', img: '/characters/junwoo.png' },
 ];
 
 const LEVEL_ORDER = ['8', '준7', '7', '준6', '6', '준5', '5', '준4', '4', '준3', '3', '2', '1'];
@@ -341,6 +345,15 @@ export default function HanjaWangPage() {
   const [scoreAnim, setScoreAnim] = useState(0);
   const [badges, setBadges] = useState<string[]>([]);
 
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      setSelectedChar(idx);
+      setPhase('mode');
+    }
+  }, []);
+
   // Diagnosis mode
   const [diagLevel, setDiagLevel] = useState('8');
   const [diagConsecutive, setDiagConsecutive] = useState(0);
@@ -355,6 +368,11 @@ export default function HanjaWangPage() {
 
   // Confetti
   const [showConfetti, setShowConfetti] = useState(false);
+
+  // AI Mnemonic
+  const [showMnemonic, setShowMnemonic] = useState(false);
+  const [mnemonicText, setMnemonicText] = useState('');
+  const [mnemonicLoading, setMnemonicLoading] = useState(false);
 
   // Refs
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -706,6 +724,52 @@ export default function HanjaWangPage() {
     // timeattack uses total timer, not per-question
   }, [currentQ, mode, selectedLevel, diagLevel, hearts, selectedChar, score, correctCount, totalTimeLeft, startQuestionTimer]);
 
+  // ─── AI Mnemonic ──────────────────────────────────────────────────
+  const requestMnemonic = async (q: Question) => {
+    setMnemonicLoading(true);
+    setShowMnemonic(true);
+    setMnemonicText('');
+
+    // Resolve the hanja character, meaning, and reading from the question
+    let hanja = '';
+    let meaning = '';
+    let reading = '';
+
+    if (q.type === 'huneum' || q.type === 'hanja') {
+      const charData = hanjaData.find(c => c.id === q.correctId);
+      if (charData) {
+        hanja = charData.char;
+        meaning = charData.meaning;
+        reading = charData.sound;
+      }
+    } else {
+      // dokeum or hanjaeo - word based
+      const wordItem = wordData.find(w => w.id === q.correctId);
+      if (wordItem) {
+        hanja = wordItem.hanja;
+        meaning = wordItem.meaning;
+        reading = wordItem.reading;
+      }
+    }
+
+    if (!hanja) {
+      setMnemonicText('기억법을 불러올 수 없어요. 다시 시도해주세요!');
+      setMnemonicLoading(false);
+      return;
+    }
+
+    try {
+      const charName = selectedChar >= 0 ? characters[selectedChar].name : '학생';
+      const preset = getPreset(charName);
+      const prompt = `한자 '${hanja}'(뜻: ${meaning}, 음: ${reading})을 외우는 재미있는 기억법을 2-3문장으로 알려줘. 한자의 모양을 그림이나 이야기로 연상할 수 있게 해줘.`;
+      const response = await askClaude(prompt, preset);
+      setMnemonicText(response || '기억법을 불러올 수 없어요. 다시 시도해주세요!');
+    } catch {
+      setMnemonicText('기억법을 불러올 수 없어요. 다시 시도해주세요!');
+    }
+    setMnemonicLoading(false);
+  };
+
   // ─── Render helpers ───────────────────────────────────────────────
   const renderConfetti = () => {
     if (!showConfetti) return null;
@@ -814,8 +878,12 @@ export default function HanjaWangPage() {
               onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
               onPointerLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
             >
-              <span style={{ fontSize: 40 }}>{char.emoji}</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={char.img} alt={char.name} style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: `2px solid ${char.color}40` }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).nextElementSibling && ((e.target as HTMLImageElement).nextElementSibling as HTMLElement).style.removeProperty('display'); }} />
+              <span style={{ fontSize: 40, display: 'none' }}>{char.emoji}</span>
               <span style={{ fontSize: 16, fontWeight: 'bold', color: char.color }}>{char.name}</span>
+              {char.name === '수현' && <span style={{ fontSize: 11, color: '#94A3B8' }}>중학생</span>}
+              {char.name === '이현' && <span style={{ fontSize: 11, color: '#94A3B8' }}>초등학생</span>}
             </button>
           ))}
         </div>
@@ -851,7 +919,8 @@ export default function HanjaWangPage() {
         </button>
 
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <span style={{ fontSize: 48 }}>{char.emoji}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={char.img} alt={char.name} style={{ width: 56, height: 56, borderRadius: '50%', objectFit: 'cover', border: `3px solid ${char.color}60` }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
           <h2 style={{ fontSize: 22, color: char.color, fontWeight: 'bold', margin: '8px 0' }}>
             {char.name}의 한자왕 도전!
           </h2>
@@ -1266,6 +1335,25 @@ export default function HanjaWangPage() {
                 정답: <strong>{question.options[question.correctIndex]}</strong>
               </div>
             )}
+            {!isCorrect && (
+              <button
+                onClick={() => requestMnemonic(question)}
+                style={{
+                  marginTop: 10,
+                  padding: '8px 20px',
+                  background: 'linear-gradient(135deg, #8B5CF6, #7C3AED)',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 12,
+                  fontSize: 15,
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px #7C3AED40',
+                }}
+              >
+                기억법 보기 🧠
+              </button>
+            )}
           </div>
         )}
 
@@ -1289,6 +1377,123 @@ export default function HanjaWangPage() {
           >
             다음 문제 👆
           </button>
+        )}
+
+        {/* Mnemonic overlay */}
+        {showMnemonic && (
+          <div
+            onClick={() => setShowMnemonic(false)}
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              background: 'rgba(0,0,0,0.5)',
+              zIndex: 200,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 24,
+            }}
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              style={{
+                background: '#FFFFFF',
+                borderRadius: 20,
+                padding: '28px 24px',
+                maxWidth: 360,
+                width: '100%',
+                boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+                position: 'relative',
+              }}
+            >
+              <button
+                onClick={() => setShowMnemonic(false)}
+                style={{
+                  position: 'absolute',
+                  top: 12,
+                  right: 12,
+                  background: '#F3F4F6',
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: 32,
+                  height: 32,
+                  fontSize: 18,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6B7280',
+                }}
+              >
+                x
+              </button>
+              <div style={{ textAlign: 'center', marginBottom: 16 }}>
+                <span style={{ fontSize: 32 }}>🧠</span>
+                <h3 style={{
+                  fontSize: 18,
+                  fontWeight: 'bold',
+                  color: '#7C3AED',
+                  margin: '8px 0 0',
+                }}>
+                  AI 기억법
+                </h3>
+              </div>
+              {mnemonicLoading ? (
+                <div style={{ textAlign: 'center', padding: '20px 0' }}>
+                  <div style={{
+                    display: 'inline-block',
+                    width: 36,
+                    height: 36,
+                    border: '4px solid #E5E7EB',
+                    borderTopColor: '#7C3AED',
+                    borderRadius: '50%',
+                    animation: 'mnemonicSpin 0.8s linear infinite',
+                  }} />
+                  <p style={{ fontSize: 14, color: '#9CA3AF', marginTop: 12 }}>
+                    기억법을 만들고 있어요...
+                  </p>
+                  <style>{`
+                    @keyframes mnemonicSpin {
+                      to { transform: rotate(360deg); }
+                    }
+                  `}</style>
+                </div>
+              ) : (
+                <div style={{
+                  fontSize: 16,
+                  lineHeight: 1.7,
+                  color: '#374151',
+                  background: '#F9FAFB',
+                  borderRadius: 12,
+                  padding: '16px',
+                  whiteSpace: 'pre-wrap',
+                }}>
+                  {mnemonicText}
+                </div>
+              )}
+              <button
+                onClick={() => setShowMnemonic(false)}
+                style={{
+                  width: '100%',
+                  marginTop: 16,
+                  padding: '12px',
+                  background: 'linear-gradient(135deg, #8B5CF6, #7C3AED)',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 12,
+                  fontSize: 16,
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px #7C3AED40',
+                }}
+              >
+                확인
+              </button>
+            </div>
+          </div>
         )}
       </div>
     );

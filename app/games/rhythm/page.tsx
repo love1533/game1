@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Character {
@@ -9,6 +10,7 @@ interface Character {
   color: string;
   emoji: string;
   heart: string;
+  img: string;
 }
 
 interface BGMNote {
@@ -86,13 +88,13 @@ interface LaneGlow {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const CHARACTERS: Character[] = [
-  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙' },
-  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚' },
-  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡' },
-  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗' },
-  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖' },
-  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜' },
-  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎' },
+  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', img: '/characters/seungmin.png' },
+  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', img: '/characters/gunwoo.png' },
+  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', img: '/characters/kangwoo.png' },
+  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', img: '/characters/suhyun.png' },
+  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', img: '/characters/yihyun.png' },
+  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', img: '/characters/junyoung.png' },
+  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', img: '/characters/junwoo.png' },
 ];
 
 // 5 lane colors: pink, mint, lavender, peach, sky blue
@@ -468,6 +470,7 @@ type Phase = 'charSelect' | 'songSelect' | 'playing' | 'result';
 
 export default function RhythmPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
   const phaseRef = useRef<Phase>('charSelect');
   const [phase, setPhase] = useState<Phase>('charSelect');
   const charRef = useRef<Character>(CHARACTERS[0]);
@@ -499,6 +502,27 @@ export default function RhythmPage() {
   const [resultData, setResultData] = useState({
     score: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0, grade: 'C', songTitle: '',
   });
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      setSelectedChar(CHARACTERS[idx]);
+      charRef.current = CHARACTERS[idx];
+      phaseRef.current = 'songSelect';
+      setPhase('songSelect');
+    }
+  }, []);
+
+  useEffect(() => {
+    CHARACTERS.forEach(c => {
+      if (c.img && !charImagesRef.current[c.name]) {
+        const img = new Image();
+        img.src = c.img;
+        charImagesRef.current[c.name] = img;
+      }
+    });
+  }, []);
 
   const getLayout = useCallback((w: number, h: number) => {
     const laneWidth = w / NUM_LANES;
@@ -941,7 +965,20 @@ export default function RhythmPage() {
     ctx.fillStyle = charRef.current.color;
     ctx.shadowColor = charRef.current.color;
     ctx.shadowBlur = 8;
-    ctx.fillText(`${charRef.current.emoji} ${charRef.current.name}`, 12, 26);
+    // Draw character portrait in HUD or fallback to emoji
+    const hudCharImg = charImagesRef.current[charRef.current.name];
+    if (hudCharImg && hudCharImg.complete && hudCharImg.naturalWidth > 0) {
+      const hudImgR = 10;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(12 + hudImgR, 26, hudImgR, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(hudCharImg, 12, 26 - hudImgR, hudImgR * 2, hudImgR * 2);
+      ctx.restore();
+      ctx.fillText(` ${charRef.current.name}`, 12 + hudImgR * 2 + 4, 26);
+    } else {
+      ctx.fillText(`${charRef.current.emoji} ${charRef.current.name}`, 12, 26);
+    }
     ctx.shadowBlur = 0;
 
     ctx.font = `bold ${Math.min(w * 0.05, 19)}px monospace`;
@@ -996,10 +1033,27 @@ export default function RhythmPage() {
     const danceOffset = Math.sin(elapsed * 0.004 * (song.bpm / 120)) * 4;
     const charX = w / 2;
     const charY = h * 0.925 + danceOffset;
-    ctx.font = `${Math.min(w * 0.07, 28)}px serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(charRef.current.emoji, charX, charY);
+    const dancerImg = charImagesRef.current[charRef.current.name];
+    if (dancerImg && dancerImg.complete && dancerImg.naturalWidth > 0) {
+      const dancerR = Math.min(w * 0.045, 18);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(charX, charY, dancerR, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(dancerImg, charX - dancerR, charY - dancerR, dancerR * 2, dancerR * 2);
+      ctx.restore();
+      // Border
+      ctx.beginPath();
+      ctx.arc(charX, charY, dancerR, 0, Math.PI * 2);
+      ctx.strokeStyle = charRef.current.color + 'AA';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.font = `${Math.min(w * 0.07, 28)}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(charRef.current.emoji, charX, charY);
+    }
 
     // End check
     if (health <= 0 && !gameOverRef.current) gameOverRef.current = true;
@@ -1194,10 +1248,28 @@ export default function RhythmPage() {
         ctx.stroke();
         ctx.shadowBlur = 0;
 
-        ctx.font = `${Math.min(cardW * 0.35, 44)}px serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(char.emoji, cx + cardW / 2, cy + cardH * 0.35);
+        // Character portrait or emoji
+        const charImg = charImagesRef.current[char.name];
+        if (charImg && charImg.complete && charImg.naturalWidth > 0) {
+          const imgR = Math.min(cardW * 0.3, 36);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx + cardW / 2, cy + cardH * 0.35, imgR, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(charImg, cx + cardW / 2 - imgR, cy + cardH * 0.35 - imgR, imgR * 2, imgR * 2);
+          ctx.restore();
+          // Border around portrait
+          ctx.beginPath();
+          ctx.arc(cx + cardW / 2, cy + cardH * 0.35, imgR, 0, Math.PI * 2);
+          ctx.strokeStyle = char.color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else {
+          ctx.font = `${Math.min(cardW * 0.35, 44)}px serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(char.emoji, cx + cardW / 2, cy + cardH * 0.35);
+        }
 
         ctx.font = `bold ${Math.min(cardW * 0.18, 20)}px sans-serif`;
         ctx.fillStyle = '#FFFFFF';
@@ -1206,8 +1278,19 @@ export default function RhythmPage() {
         ctx.fillText(char.name, cx + cardW / 2, cy + cardH * 0.63);
         ctx.shadowBlur = 0;
 
+        // Badge for 수현/이현
+        if (char.name === '수현') {
+          ctx.font = `bold ${Math.min(cardW * 0.1, 9)}px sans-serif`;
+          ctx.fillStyle = '#EC4899';
+          ctx.fillText('중학생', cx + cardW / 2, cy + cardH * 0.73);
+        } else if (char.name === '이현') {
+          ctx.font = `bold ${Math.min(cardW * 0.1, 9)}px sans-serif`;
+          ctx.fillStyle = '#FF69B4';
+          ctx.fillText('초등학생', cx + cardW / 2, cy + cardH * 0.73);
+        }
+
         ctx.font = `${Math.min(cardW * 0.15, 18)}px serif`;
-        ctx.fillText(char.heart, cx + cardW / 2, cy + cardH * 0.8);
+        ctx.fillText(char.heart, cx + cardW / 2, cy + cardH * 0.86);
 
         if (isSel) {
           ctx.font = `${Math.min(cardW * 0.14, 14)}px sans-serif`;
@@ -1345,7 +1428,19 @@ export default function RhythmPage() {
       ctx.shadowBlur = 0;
       ctx.font = `${Math.min(w * 0.036, 13)}px sans-serif`;
       ctx.fillStyle = selectedChar.color;
-      ctx.fillText(`${selectedChar.emoji} ${selectedChar.name}`, w / 2, 62);
+      const songSelImg = charImagesRef.current[selectedChar.name];
+      if (songSelImg && songSelImg.complete && songSelImg.naturalWidth > 0) {
+        const ssImgR = 8;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(w / 2 - 30, 62, ssImgR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(songSelImg, w / 2 - 30 - ssImgR, 62 - ssImgR, ssImgR * 2, ssImgR * 2);
+        ctx.restore();
+        ctx.fillText(` ${selectedChar.name}`, w / 2 - 30 + ssImgR + 4, 62);
+      } else {
+        ctx.fillText(`${selectedChar.emoji} ${selectedChar.name}`, w / 2, 62);
+      }
 
       // Scrollable song list
       const cardW = w - 32;

@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ───────────────────────────────────────────────────────
 interface Character {
@@ -9,6 +10,7 @@ interface Character {
   color: string;
   emoji: string;
   heart: string;
+  img: string;
 }
 
 interface Platform {
@@ -41,13 +43,13 @@ interface Star {
 
 // ─── Constants ───────────────────────────────────────────────────
 const CHARACTERS: Character[] = [
-  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙' },
-  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚' },
-  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡' },
-  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗' },
-  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖' },
-  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜' },
-  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎' },
+  { name: '승민', color: '#3B82F6', emoji: '🤖', heart: '💙', img: '/characters/seungmin.png' },
+  { name: '건우', color: '#10B981', emoji: '🩺', heart: '💚', img: '/characters/gunwoo.png' },
+  { name: '강우', color: '#F59E0B', emoji: '👨‍🍳', heart: '🧡', img: '/characters/kangwoo.png' },
+  { name: '수현', color: '#EC4899', emoji: '💃', heart: '💗', img: '/characters/suhyun.png' },
+  { name: '이현', color: '#FF69B4', emoji: '👸', heart: '💖', img: '/characters/yihyun.png' },
+  { name: '준영', color: '#6366F1', emoji: '📚', heart: '💜', img: '/characters/junyoung.png' },
+  { name: '준우', color: '#0EA5E9', emoji: '✈️', heart: '💎', img: '/characters/junwoo.png' },
 ];
 
 const GRAVITY = 0.28;
@@ -141,6 +143,17 @@ export default function JumpJumpGame() {
   const [gameOver, setGameOver] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const charImagesRef = useRef<Record<string, HTMLImageElement>>({});
+
+  useEffect(() => {
+    CHARACTERS.forEach(c => {
+      if (c.img && !charImagesRef.current[c.name]) {
+        const img = new Image();
+        img.src = c.img;
+        charImagesRef.current[c.name] = img;
+      }
+    });
+  }, []);
 
   const getAudioCtx = useCallback(() => {
     if (!audioCtxRef.current) {
@@ -156,6 +169,15 @@ export default function JumpJumpGame() {
     setGameOver(false);
     getAudioCtx();
   }, [getAudioCtx]);
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0) {
+      startGame(idx);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ─── Game Loop ────────────────────────────────────────────────
   useEffect(() => {
@@ -526,11 +548,22 @@ export default function JumpJumpGame() {
       ctx.fill();
       ctx.restore();
 
-      // Face emoji
-      ctx.font = `${PLAYER_SIZE - 8}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(char.emoji, drawX, drawY);
+      // Face: image or emoji fallback
+      const playerImg = charImagesRef.current[char.name];
+      if (playerImg && playerImg.complete) {
+        ctx.save();
+        ctx.beginPath();
+        const pImgR = PLAYER_SIZE / 2 - 2;
+        ctx.arc(drawX, drawY, pImgR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(playerImg, drawX - pImgR, drawY - pImgR, pImgR * 2, pImgR * 2);
+        ctx.restore();
+      } else {
+        ctx.font = `${PLAYER_SIZE - 8}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(char.emoji, drawX, drawY);
+      }
 
       // Squash/stretch based on velocity
       const stretch = 1 + Math.abs(velocityY) * 0.015;
@@ -555,10 +588,25 @@ export default function JumpJumpGame() {
       ctx.lineWidth = 1.5;
       roundRect(ctx, 10, 10, 140, 45, 14);
       ctx.stroke();
-      ctx.fillStyle = '#8868AA';
-      ctx.font = 'bold 14px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(`${char.heart} ${char.name}`, 20, 28);
+      const hudImg = charImagesRef.current[char.name];
+      if (hudImg && hudImg.complete) {
+        ctx.save();
+        ctx.beginPath();
+        const hudR = 10;
+        ctx.arc(28, 28, hudR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(hudImg, 28 - hudR, 28 - hudR, hudR * 2, hudR * 2);
+        ctx.restore();
+        ctx.fillStyle = '#8868AA';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(char.name, 44, 28);
+      } else {
+        ctx.fillStyle = '#8868AA';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${char.heart} ${char.name}`, 20, 28);
+      }
       ctx.fillStyle = '#6644AA';
       ctx.font = 'bold 18px sans-serif';
       ctx.fillText(`${score}점`, 20, 48);
@@ -735,9 +783,27 @@ export default function JumpJumpGame() {
                 (e.target as HTMLElement).style.transform = 'scale(1)';
               }}
             >
-              <span style={{ fontSize: '40px' }}>{c.emoji}</span>
+              <div style={{
+                width: 64, height: 64, borderRadius: '50%', overflow: 'hidden',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                background: `${c.color}22`, position: 'relative',
+              }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={c.img}
+                  alt={c.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    if (e.currentTarget.nextSibling) (e.currentTarget.nextSibling as HTMLElement).style.display = 'block';
+                  }}
+                />
+                <span style={{ fontSize: '40px', display: 'none', position: 'absolute' }}>{c.emoji}</span>
+              </div>
               <span style={{ color: '#5533AA', fontSize: '16px', fontWeight: 'bold' }}>
                 {c.heart} {c.name}
+                {(c.name === '수현') && <span style={{ fontSize: 11, fontWeight: 600, background: '#EC489922', color: '#EC4899', borderRadius: 8, padding: '1px 6px', marginLeft: 4 }}>중학생</span>}
+                {(c.name === '이현') && <span style={{ fontSize: 11, fontWeight: 600, background: '#FF69B422', color: '#FF69B4', borderRadius: 8, padding: '1px 6px', marginLeft: 4 }}>초등학생</span>}
               </span>
             </button>
           ))}
@@ -784,7 +850,23 @@ export default function JumpJumpGame() {
         fontFamily: 'sans-serif',
         gap: '16px',
       }}>
-        <div style={{ fontSize: '64px' }}>{char.emoji}</div>
+        <div style={{
+          width: 80, height: 80, borderRadius: '50%', overflow: 'hidden',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: `${char.color}22`, position: 'relative',
+        }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={char.img}
+            alt={char.name}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).style.display = 'none';
+              if (e.currentTarget.nextSibling) (e.currentTarget.nextSibling as HTMLElement).style.display = 'block';
+            }}
+          />
+          <span style={{ fontSize: '64px', display: 'none', position: 'absolute' }}>{char.emoji}</span>
+        </div>
         <h2 style={{ color: '#7744BB', fontSize: '28px', margin: 0, textShadow: '0 2px 8px rgba(180,140,255,0.3)' }}>게임 오버!</h2>
         <div style={{
           background: 'rgba(255,255,255,0.6)',

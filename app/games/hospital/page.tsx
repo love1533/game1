@@ -6,6 +6,7 @@ import { Html, Text } from '@react-three/drei';
 import { create } from 'zustand';
 import * as THREE from 'three';
 import { saveScore } from '@/lib/ranking';
+import { getWorldMapCharIndex } from '@/lib/selectedCharacter';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Vec3 = [number, number, number];
@@ -1577,6 +1578,21 @@ function MainMenu() {
 
   const chars = ['승민', '건우', '강우', '수현', '이현', '준영', '준우'];
   const charColors = ['#FF6B6B', '#74B9FF', '#55EFC4', '#FFEAA7', '#4ECDC4', '#A29BFE', '#FD79A8'];
+  const charImgs = [
+    '/characters/seungmin.png', '/characters/gunwoo.png', '/characters/kangwoo.png',
+    '/characters/suhyun.png', '/characters/yihyun.png', '/characters/junyoung.png', '/characters/junwoo.png',
+  ];
+  const charBadges: Record<number, string> = { 3: '중학생', 4: '초등학생' };
+
+  // ── auto-select from world map ──
+  useEffect(() => {
+    const idx = getWorldMapCharIndex();
+    if (idx >= 0 && phase === 'menu') {
+      setSelectedChar(idx);
+      startGame(chars[idx]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (phase !== 'menu') return null;
 
@@ -1601,7 +1617,7 @@ function MainMenu() {
             key={name}
             onClick={() => { setSelectedChar(i); getAudio(); sfxClick(); }}
             style={{
-              width: 44, height: 52,
+              width: 50, height: 64,
               border: selectedChar === i ? '2px solid #55EFC4' : '2px solid transparent',
               borderRadius: 10,
               background: selectedChar === i ? 'rgba(85,239,196,0.2)' : 'rgba(255,255,255,0.08)',
@@ -1611,11 +1627,29 @@ function MainMenu() {
               gap: 2,
             }}
           >
-            <div style={{
-              width: 22, height: 22, borderRadius: '50%',
-              background: charColors[i],
-            }} />
+            <img
+              src={charImgs[i]}
+              alt={name}
+              style={{
+                width: 32, height: 32, borderRadius: '50%', objectFit: 'cover',
+                border: `2px solid ${charColors[i]}`,
+              }}
+              onError={(e) => {
+                const target = e.currentTarget;
+                target.style.display = 'none';
+                const fallback = document.createElement('div');
+                fallback.style.cssText = `width:22px;height:22px;border-radius:50%;background:${charColors[i]}`;
+                target.parentElement?.insertBefore(fallback, target);
+              }}
+            />
             <span>{name}</span>
+            {charBadges[i] && (
+              <span style={{
+                fontSize: 7, fontWeight: 'bold',
+                background: i === 3 ? '#8B5CF6' : '#FB7185',
+                padding: '1px 4px', borderRadius: 6,
+              }}>{charBadges[i]}</span>
+            )}
           </button>
         ))}
       </div>
