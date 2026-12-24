@@ -39,24 +39,40 @@ export const SPAWN_Y = 850;
 // ─── Buildings (14 games + ranking) ─────────────────────────────────
 
 export const BUILDINGS: Building[] = [
-  // === Row 1: Learning Zone (top) ===
+  // === TOP CENTER: 팔달초등학교 (biggest building) ===
+  {
+    id: 'school', name: '팔달초등학교', emoji: '🏫', href: '/games/school',
+    x: 440, y: 50, w: 140, h: 110,
+    roofColor: '#B45309', wallColor: '#FEF3C7',
+    tag: 'NEW', tagColor: '#EF4444',
+  },
+
+  // === Row 1: Learning Zone ===
   {
     id: 'hanja', name: '한자사원', emoji: '漢', href: '/games/hanja',
-    x: 160, y: 200, w: 100, h: 90,
+    x: 160, y: 240, w: 100, h: 90,
     roofColor: '#DC2626', wallColor: '#FEF3C7',
     tag: 'NEW', tagColor: '#EF4444',
   },
   {
     id: 'english', name: '영어도서관', emoji: '🔤', href: '/games/english',
-    x: 500, y: 180, w: 110, h: 95,
+    x: 500, y: 240, w: 110, h: 95,
     roofColor: '#2563EB', wallColor: '#DBEAFE',
     tag: '학습', tagColor: '#3B82F6',
   },
   {
     id: 'math', name: '수학교실', emoji: '🧮', href: '/games/math',
-    x: 880, y: 200, w: 100, h: 90,
+    x: 880, y: 240, w: 100, h: 90,
     roofColor: '#059669', wallColor: '#D1FAE5',
     tag: '학습', tagColor: '#10B981',
+  },
+
+  // === 멍멍이 카페 ===
+  {
+    id: 'puppy', name: '멍멍이 카페', emoji: '🐶', href: '/games/puppy',
+    x: 880, y: 50, w: 110, h: 100,
+    roofColor: '#EC4899', wallColor: '#FCE7F3',
+    tag: 'NEW', tagColor: '#EC4899',
   },
 
   // === Row 2: Quiz & Meme ===

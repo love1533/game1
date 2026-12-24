@@ -25,6 +25,8 @@ const CHARACTERS = [
 // ─── Building image map ─────────────────────────────────────────────
 
 const BUILDING_IMAGES: Record<string, string> = {
+  school: '/world/building-school.png',
+  puppy: '/world/building-puppy.png',
   hanja: '/world/building-hanja.png',
   english: '/world/building-english.png',
   math: '/world/building-math.png',
